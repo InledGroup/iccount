@@ -110,7 +110,7 @@ async function open(key, payload, additionalData) {
  */
 export async function deriveKeys({ password, salt, iterations = KDF_DEFAULT_ITERATIONS }) {
   if (!isCryptoAvailable()) {
-    throw new Error('Web Crypto no está disponible. Usa HTTPS o localhost.');
+    throw new Error('Web Crypto is not available. Use HTTPS or localhost.');
   }
 
   const passwordKey = await crypto.subtle.importKey(
@@ -167,7 +167,7 @@ export function formatRecoveryKey(bytes) {
 export function parseRecoveryKey(text) {
   const hex = text.toUpperCase().replace(/[^0-9A-F]/g, '');
   if (hex.length !== RECOVERY_KEY_BYTES * 2) {
-    throw new Error('La Recovery Key debe tener 64 caracteres hexadecimales.');
+    throw new Error('The Recovery Key must be 64 hexadecimal characters.');
   }
   const bytes = new Uint8Array(RECOVERY_KEY_BYTES);
   for (let i = 0; i < bytes.length; i += 1) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);

@@ -953,3 +953,122 @@ main > *:nth-child(3) {
     border-top: 0;
   }
 }
+
+/* Selector de idioma */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+}
+
+.lang-switch a {
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.lang-switch a[aria-current='true'] {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.16);
+}
+
+.alert.warning {
+  background: rgba(255, 159, 10, 0.14);
+  color: var(--text);
+}
+
+/* Páginas legales */
+.legal h1 {
+  font-size: 2rem;
+  margin-bottom: 0.4rem;
+}
+
+.legal h2 {
+  font-size: 1.125rem;
+  margin: 2rem 0 0.5rem;
+}
+
+.legal p,
+.legal li {
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.legal ul {
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+
+.legal table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  margin: 0.75rem 0;
+}
+
+.legal th,
+.legal td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--separator);
+}
+
+/* Destino de la redirección (pantalla de consentimiento) */
+.destination {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  text-align: center;
+}
+
+.destination-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.destination-host {
+  font-size: 1.25rem;
+  font-weight: 650;
+  word-break: break-all;
+  color: var(--text);
+}
+
+.destination-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.destination-badge img {
+  height: 18px;
+  width: auto;
+}
+
+.captcha {
+  display: flex;
+  justify-content: center;
+  min-height: 65px;
+  margin-bottom: 1rem;
+}
+
+.captcha[hidden] {
+  display: none;
+}

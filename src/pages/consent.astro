@@ -6,6 +6,7 @@ import { findClient, findUserById, parseRedirectUris } from '../server/db';
 import { openFromServer } from '../server/crypto';
 import { readSession } from '../server/session';
 import { localeFromRequest, t, type MessageKey } from '../i18n';
+import { isInledUrl } from '../lib/inled-host';
 
 const bindings = env as unknown as Env;
 const locale = localeFromRequest(Astro.request);
@@ -17,9 +18,9 @@ if (!requestToken) {
 
 const claims = await verifyJwt(bindings, requestToken, OAUTH_REQUEST_AUDIENCE);
 if (!claims || typeof claims.client_id !== 'string' || typeof claims.redirect_uri !== 'string') {
-  return new Response('This authorization request has expired.', {
+  return new Response(t(locale, 'consent.expired'), {
     status: 400,
-    headers: { 'content-type': 'text/plain; charset=utf-8' },
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
   });
 }
 
@@ -35,11 +36,17 @@ if (!user) {
 
 const client = await findClient(bindings.DB, claims.client_id);
 if (!client) {
-  return new Response('This application no longer exists.', { status: 400 });
+  return new Response(t(locale, 'consent.appGone'), {
+    status: 400,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+  });
 }
 
 if (!parseRedirectUris(client).includes(claims.redirect_uri)) {
-  return new Response('The redirect URI is no longer valid for this application.', { status: 400 });
+  return new Response(t(locale, 'consent.redirectInvalid'), {
+    status: 400,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+  });
 }
 
 const scopes = String(claims.scope ?? '')
@@ -52,6 +59,9 @@ const scopeCopy = (scope: string): string => {
   const key = `scope.${scope}` as MessageKey;
   return SCOPE_KEYS.has(key) ? t(locale, key) : scope;
 };
+
+const destinationHost = new URL(claims.redirect_uri).host;
+const isInled = isInledUrl(claims.redirect_uri);
 
 let displayName: string | null = null;
 let picture: string | null = null;
@@ -76,9 +86,27 @@ if (user.email_recoverable === 1 && user.recoverable_profile) {
     <div class="card">
       <img class="app-icon" src="/inled-ring.png" alt="" width="56" height="56" />
 
-      <div style="text-align: center; margin-bottom: 1.5rem;">
-        <h1 class="auth-title" style="font-size: 1.5rem;">{client.name}</h1>
+      <div style="text-align: center; margin-bottom: 1.25rem;">
+        <p class="muted" style="margin: 0;">{t(locale, 'consent.signInTo')}</p>
+        <h1 class="auth-title" style="font-size: 1.5rem; margin-top: 0.15rem;">{client.name}</h1>
         <p class="muted" style="margin-top: 0.35rem;">{t(locale, 'consent.wants')}</p>
+      </div>
+
+      <div class="destination" data-official={isInled ? 'true' : undefined}>
+        <span class="destination-label">{t(locale, 'consent.destination')}</span>
+        <strong class="destination-host">{destinationHost}</strong>
+        {
+          isInled && (
+            <span class="destination-badge">
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                <circle cx="10" cy="10" r="10" fill="currentColor" />
+                <path d="M5.6 10.4l3 3 5.8-6.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {t(locale, 'consent.officialApp')}
+              <img src="/inled-logo-full.png" alt="Inled" width="56" height="20" />
+            </span>
+          )
+        }
       </div>
 
       {
@@ -95,6 +123,16 @@ if (user.email_recoverable === 1 && user.recoverable_profile) {
             )}
             <span>{t(locale, 'consent.signedInAs')} <strong>{displayName}</strong></span>
           </p>
+        )
+      }
+
+      {
+        !isInled && (
+          <div class="alert warning" role="note" style="margin-bottom: 1.25rem;">
+            <strong>{t(locale, 'consent.thirdPartyTitle')}</strong>
+            <br />
+            {t(locale, 'consent.thirdPartyBody')}
+          </div>
         )
       }
 
@@ -123,9 +161,6 @@ if (user.email_recoverable === 1 && user.recoverable_profile) {
         </button>
       </form>
 
-      <p class="small" style="margin-top: 1rem; text-align: center;">
-        {t(locale, 'consent.redirect')} <code>{claims.redirect_uri}</code>
-      </p>
     </div>
   </div>
 </Base>

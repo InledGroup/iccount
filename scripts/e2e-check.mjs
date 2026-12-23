@@ -35,22 +35,43 @@ const { payload, recoveryKeyText } = await clientCrypto.createRegistrationMateri
 
 assert.match(recoveryKeyText, /^([0-9A-F]{8}-){7}[0-9A-F]{8}$/);
 
-const register = await fetch(`${base}/api/auth/register`, {
+// El captcha se resuelve al identificar el email. En local se usa la clave de
+// prueba de Turnstile, que acepta cualquier token.
+async function identify(address, captcha = 'XXXX.DUMMY.TOKEN.XXXX') {
+  return fetch(`${base}/api/auth/identify`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: address, captcha }),
+  });
+}
+
+const newEmail = await identify(email);
+assert.equal(newEmail.status, 200);
+const firstBody = await newEmail.json();
+assert.equal(firstBody.exists, false);
+step('identify: email nuevo -> alta');
+
+const noPass = await fetch(`${base}/api/auth/register`, {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(payload),
+});
+assert.equal(noPass.status, 403);
+step('registro sin pase de captcha rechazado');
+
+const register = await fetch(`${base}/api/auth/register`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ ...payload, pass: firstBody.pass }),
 });
 assert.equal(register.status, 201, await register.text());
 const cookie = register.headers.getSetCookie()[0].split(';')[0];
 step('registro zero-knowledge');
 
 // 2. El salt público coincide y la derivación es determinista ---------------
-const saltResponse = await fetch(`${base}/api/auth/salt`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email }),
-});
-const kdf = await saltResponse.json();
+const known = await identify(email);
+const kdf = await known.json();
+assert.equal(kdf.exists, true);
 assert.equal(kdf.kdfSalt, payload.kdfSalt);
 assert.equal(kdf.kdfIterations, 600000);
 
@@ -64,7 +85,7 @@ assert.equal(loginKeys.authKey, payload.authKey);
 const login = await fetch(`${base}/api/auth/login`, {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email, authKey: loginKeys.authKey }),
+  body: JSON.stringify({ email, authKey: loginKeys.authKey, pass: kdf.pass }),
 });
 assert.equal(login.status, 200, await login.text());
 const loginCookie = login.headers.getSetCookie()[0].split(';')[0];
@@ -73,9 +94,22 @@ step('salt + login derivado en cliente');
 const badLogin = await fetch(`${base}/api/auth/login`, {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email, authKey: b64url(crypto.getRandomValues(new Uint8Array(32))) }),
+  body: JSON.stringify({
+    email,
+    authKey: b64url(crypto.getRandomValues(new Uint8Array(32))),
+    pass: kdf.pass,
+  }),
 });
 assert.equal(badLogin.status, 401);
+
+const otherPass = (await (await identify(`otra.${Date.now()}@example.com`)).json()).pass;
+const wrongPass = await fetch(`${base}/api/auth/login`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ email, authKey: loginKeys.authKey, pass: otherPass }),
+});
+assert.equal(wrongPass.status, 403);
+step('pase de captcha de otro email rechazado');
 step('login con authKey incorrecta rechazado');
 
 // 3. /api/auth/me devuelve material cifrado y el email (opt-in) -------------
@@ -315,7 +349,7 @@ assert.equal(afterDelete.status, 401);
 const loginAfterDelete = await fetch(`${base}/api/auth/login`, {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email, authKey: loginKeys.authKey }),
+  body: JSON.stringify({ email, authKey: loginKeys.authKey, pass: kdf.pass }),
 });
 assert.equal(loginAfterDelete.status, 401);
 step('cuenta eliminada: sesión y credenciales invalidadas');

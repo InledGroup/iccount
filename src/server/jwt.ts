@@ -6,6 +6,7 @@
  *
  *   - sesión SSO       -> aud = "iccount:session"
  *   - petición OAuth   -> aud = "iccount:oauth-request"
+ *   - pase de captcha  -> aud = "iccount:captcha"
  *   - access token     -> aud = client_id
  *   - id_token         -> aud = client_id
  */
@@ -14,6 +15,7 @@ import { SignJWT, jwtVerify, importJWK, calculateJwkThumbprint, type JWK, type J
 
 export const SESSION_AUDIENCE = 'iccount:session';
 export const OAUTH_REQUEST_AUDIENCE = 'iccount:oauth-request';
+export const CAPTCHA_AUDIENCE = 'iccount:captcha';
 
 export function issuerFor(env: Env): string {
   return (env.ISSUER || 'https://iccount.inled.es').replace(/\/+$/, '');
@@ -32,7 +34,7 @@ export async function signingMaterial(env: Env): Promise<SigningMaterial> {
   if (cached && cachedSource === env.SIGNING_JWK) return cached;
   if (!env.SIGNING_JWK) {
     throw new Error(
-      'SIGNING_JWK no está configurado. Ejecuta `npm run gen:keys` o usa `wrangler secret put SIGNING_JWK`.',
+      'SIGNING_JWK is not configured. Run `npm run gen:keys` or use `wrangler secret put SIGNING_JWK`.',
     );
   }
 

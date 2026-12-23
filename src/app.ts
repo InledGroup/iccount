@@ -16,6 +16,7 @@ import clientRoutes from './server/routes/clients';
 import oauthRoutes from './server/routes/oauth';
 import { mountDiscovery } from './server/routes/discovery';
 import { securityHeaders } from './server/headers';
+import langRoutes from './server/routes/lang';
 import type { AppEnv } from './server/types';
 
 const app = new Hono<AppEnv>();
@@ -25,11 +26,20 @@ app.use('*', async (c, next) => {
   for (const [name, value] of Object.entries(securityHeaders(new URL(c.req.url)))) {
     c.header(name, value);
   }
+
+  // Las páginas dependen de la cookie (sesión, idioma) y de Accept-Language:
+  // nunca deben servirse desde una caché compartida a otro usuario.
+  const type = c.res.headers.get('content-type') ?? '';
+  if (type.startsWith('text/html')) {
+    c.header('vary', 'Cookie, Accept-Language');
+    if (!c.res.headers.has('cache-control')) c.header('cache-control', 'private, no-store');
+  }
 });
 
 // Assets estáticos y utilidades del adaptador de Cloudflare.
 app.use(cf());
 
+app.route('/lang', langRoutes);
 app.route('/api/auth', authRoutes);
 app.route('/api', clientRoutes);
 app.route('/oauth', oauthRoutes);

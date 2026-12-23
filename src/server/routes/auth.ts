@@ -13,7 +13,6 @@ import { Hono } from 'hono';
 import {
   authHashFor,
   blindIndexFor,
-  decoyKdfParams,
   normalizeEmail,
   openFromServer,
   sealForServer,
@@ -27,7 +26,8 @@ import {
   type UserRow,
 } from '../db';
 import { buildClearedSessionCookie, createSession, readSession } from '../session';
-import { NO_STORE, isBase64UrlField, isEmail, rejectCrossOrigin } from '../http';
+import { captchaConfigured, issueCaptchaPass, passIsValid, verifyTurnstile } from '../captcha';
+import { NO_STORE, isBase64UrlField, isEmail, rateLimited, rejectCrossOrigin } from '../http';
 import type { AppEnv } from '../types';
 
 const MIN_KDF_ITERATIONS = 100_000;
@@ -46,6 +46,7 @@ interface RegistrationBody {
   recoveryWrappedUserKey?: unknown;
   emailRecoverable?: unknown;
   recoverableProfile?: unknown;
+  pass?: unknown;
 }
 
 interface RecoverableProfileInput {
@@ -64,24 +65,49 @@ function publicUser(user: UserRow) {
   };
 }
 
-/** Parámetros KDF para derivar claves (públicamente necesarios antes del login). */
-auth.post('/salt', async (c) => {
-  const body = await c.req.json<{ email?: unknown }>().catch(() => ({}) as { email?: unknown });
+/**
+ * Primer paso del flujo (email primero): comprueba el captcha y dice si el
+ * email tiene cuenta. Si la tiene devuelve los parámetros KDF para que el
+ * navegador derive la clave; si no, el cliente muestra el formulario de alta.
+ * En ambos casos devuelve un pase de captcha ligado a ese email.
+ *
+ * Esto revela si un email tiene cuenta (el registro ya lo hacía con el 409);
+ * el captcha y el rate limit son lo que frena la enumeración masiva.
+ */
+auth.post('/identify', async (c) => {
+  const crossOrigin = rejectCrossOrigin(c);
+  if (crossOrigin) return crossOrigin;
+  const limited = await rateLimited(c, 'identify');
+  if (limited) return limited;
+
+  if (!captchaConfigured(c.env)) return c.json({ error: 'captcha_not_configured' }, 503, NO_STORE);
+
+  const body = await c
+    .req
+    .json<{ email?: unknown; captcha?: unknown }>()
+    .catch(() => ({}) as { email?: unknown; captcha?: unknown });
   if (!isEmail(body.email)) return c.json({ error: 'invalid_request' }, 400, NO_STORE);
+
+  const human = await verifyTurnstile(c.env, body.captcha, c.req.header('cf-connecting-ip'));
+  if (!human) return c.json({ error: 'captcha_failed' }, 403, NO_STORE);
 
   const blindIndex = await blindIndexFor(c.env, body.email);
   const user = await findUserByEmail(c.env.DB, blindIndex);
+  const pass = await issueCaptchaPass(c.env, blindIndex);
 
-  const params = user
-    ? { kdfSalt: user.kdf_salt, kdfIterations: user.kdf_iterations }
-    : await decoyKdfParams(c.env, blindIndex);
-
-  return c.json(params, 200, NO_STORE);
+  if (!user) return c.json({ exists: false, pass }, 200, NO_STORE);
+  return c.json(
+    { exists: true, kdfSalt: user.kdf_salt, kdfIterations: user.kdf_iterations, pass },
+    200,
+    NO_STORE,
+  );
 });
 
 auth.post('/register', async (c) => {
   const crossOrigin = rejectCrossOrigin(c);
   if (crossOrigin) return crossOrigin;
+  const limited = await rateLimited(c, 'register');
+  if (limited) return limited;
 
   const body = await c
     .req
@@ -135,6 +161,9 @@ auth.post('/register', async (c) => {
   }
 
   const blindIndex = await blindIndexFor(c.env, email);
+  if (!(await passIsValid(c.env, (body as { pass?: unknown }).pass, blindIndex))) {
+    return c.json({ error: 'captcha_required' }, 403, NO_STORE);
+  }
   const id = crypto.randomUUID();
 
   const inserted = await insertUser(c.env.DB, {
@@ -167,16 +196,21 @@ auth.post('/register', async (c) => {
 auth.post('/login', async (c) => {
   const crossOrigin = rejectCrossOrigin(c);
   if (crossOrigin) return crossOrigin;
+  const limited = await rateLimited(c, 'login');
+  if (limited) return limited;
 
   const body = await c
     .req
-    .json<{ email?: unknown; authKey?: unknown }>()
-    .catch(() => ({}) as { email?: unknown; authKey?: unknown });
+    .json<{ email?: unknown; authKey?: unknown; pass?: unknown }>()
+    .catch(() => ({}) as { email?: unknown; authKey?: unknown; pass?: unknown });
   if (!isEmail(body.email) || !isBase64UrlField(body.authKey, { minBytes: 32, maxBytes: 64 })) {
     return c.json({ error: 'invalid_request' }, 400, NO_STORE);
   }
 
   const blindIndex = await blindIndexFor(c.env, body.email);
+  if (!(await passIsValid(c.env, body.pass, blindIndex))) {
+    return c.json({ error: 'captcha_required' }, 403, NO_STORE);
+  }
   const user = await findUserByEmail(c.env.DB, blindIndex);
 
   if (!user) {
@@ -197,6 +231,9 @@ auth.post('/login', async (c) => {
 });
 
 auth.post('/logout', (c) => {
+  const crossOrigin = rejectCrossOrigin(c);
+  if (crossOrigin) return crossOrigin;
+
   c.header('set-cookie', buildClearedSessionCookie());
   return c.json({ ok: true }, 200, NO_STORE);
 });
@@ -246,6 +283,8 @@ auth.get('/me', async (c) => {
 auth.delete('/account', async (c) => {
   const crossOrigin = rejectCrossOrigin(c);
   if (crossOrigin) return crossOrigin;
+  const limited = await rateLimited(c, 'delete');
+  if (limited) return limited;
 
   const session = await readSession(c.env, c.req.raw);
   if (!session) return c.json({ error: 'unauthenticated' }, 401, NO_STORE);

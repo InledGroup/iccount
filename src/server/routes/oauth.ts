@@ -37,6 +37,7 @@ import {
 } from '../jwt';
 import { buildClearedSessionCookie, readSession } from '../session';
 import { NO_STORE } from '../http';
+import { localeFromRequest, t, type MessageKey } from '../../i18n';
 import type { AppEnv } from '../types';
 import type { Context } from 'hono';
 
@@ -58,12 +59,18 @@ oauth.use('/userinfo', cors({ origin: '*', allowMethods: ['GET'], allowHeaders: 
 // Utilidades
 // ---------------------------------------------------------------------------
 
-function htmlError(status: 400 | 401, message: string): Response {
+function htmlError(c: Context<AppEnv>, status: 400 | 401, key: MessageKey): Response {
+  const locale = localeFromRequest(c.req.raw);
   return new Response(
-    `<!doctype html><meta charset="utf-8"><title>Error OAuth</title>` +
-      `<body style="font:16px/1.5 system-ui;margin:4rem auto;max-width:32rem">` +
-      `<h1>Solicitud no válida</h1><p>${message}</p></body>`,
-    { status, headers: { 'content-type': 'text/html; charset=utf-8', ...NO_STORE } },
+    `<!doctype html><html lang="${locale}"><meta charset="utf-8">` +
+      `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `<title>${t(locale, 'oauth.errorTitle')}</title>` +
+      `<body style="font:16px/1.5 system-ui;margin:4rem auto;max-width:32rem;padding:0 1rem">` +
+      `<h1>${t(locale, 'oauth.errorTitle')}</h1><p>${t(locale, key)}</p></body></html>`,
+    {
+      status,
+      headers: { 'content-type': 'text/html; charset=utf-8', vary: 'cookie, accept-language', ...NO_STORE },
+    },
   );
 }
 
@@ -172,11 +179,11 @@ oauth.get('/authorize', async (c) => {
   const params = c.req.query();
   const client = params.client_id ? await findClient(c.env.DB, params.client_id) : null;
 
-  if (!client) return htmlError(400, 'El cliente OAuth no existe.');
+  if (!client) return htmlError(c, 400, 'oauth.clientMissing');
 
   const redirectUri = params.redirect_uri ?? '';
   if (!parseRedirectUris(client).includes(redirectUri)) {
-    return htmlError(400, 'La redirect_uri no está registrada para este cliente.');
+    return htmlError(c, 400, 'oauth.redirectNotRegistered');
   }
 
   const state = params.state ?? null;
@@ -184,7 +191,7 @@ oauth.get('/authorize', async (c) => {
   if (params.response_type !== 'code') {
     return redirectTo(redirectUri, {
       error: 'unsupported_response_type',
-      error_description: 'Solo se admite response_type=code',
+      error_description: 'Only response_type=code is supported',
       state,
     });
   }
@@ -193,7 +200,7 @@ oauth.get('/authorize', async (c) => {
   if (!scope) {
     return redirectTo(redirectUri, {
       error: 'invalid_scope',
-      error_description: 'El scope solicitado no está permitido para este cliente',
+      error_description: 'The requested scope is not allowed for this client',
       state,
     });
   }
@@ -203,7 +210,7 @@ oauth.get('/authorize', async (c) => {
   if (!PKCE_PATTERN.test(codeChallenge) || challengeMethod !== 'S256') {
     return redirectTo(redirectUri, {
       error: 'invalid_request',
-      error_description: 'PKCE obligatorio con code_challenge_method=S256',
+      error_description: 'PKCE is required with code_challenge_method=S256',
       state,
     });
   }
@@ -267,7 +274,7 @@ oauth.post('/authorize/decision', async (c) => {
     ? await verifyJwt(c.env, requestToken, OAUTH_REQUEST_AUDIENCE)
     : null;
   if (!payload || typeof payload.sub !== 'string') {
-    return htmlError(400, 'La solicitud de consentimiento ha caducado. Reinicia el acceso.');
+    return htmlError(c, 400, 'oauth.consentExpired');
   }
 
   const session = await readSession(c.env, c.req.raw);
@@ -276,7 +283,7 @@ oauth.post('/authorize/decision', async (c) => {
   }
 
   const client = await findClient(c.env.DB, String(payload.client_id));
-  if (!client) return htmlError(400, 'El cliente OAuth ya no existe.');
+  if (!client) return htmlError(c, 400, 'oauth.clientGone');
 
   const redirectUri = String(payload.redirect_uri);
   const state = typeof payload.state === 'string' ? payload.state : null;
@@ -284,7 +291,7 @@ oauth.post('/authorize/decision', async (c) => {
   if (decision !== 'approve') {
     return redirectTo(redirectUri, {
       error: 'access_denied',
-      error_description: 'El usuario ha denegado el acceso',
+      error_description: 'The user denied access',
       state,
     });
   }
@@ -337,7 +344,7 @@ async function issueAuthorizationCode(
 oauth.post('/token', async (c) => {
   const contentType = c.req.header('content-type') ?? '';
   if (!contentType.includes('application/x-www-form-urlencoded')) {
-    return oauthError(c, 400, 'invalid_request', 'Se esperaba application/x-www-form-urlencoded');
+    return oauthError(c, 400, 'invalid_request', 'Expected application/x-www-form-urlencoded');
   }
 
   const form = await c.req.parseBody();
@@ -362,9 +369,9 @@ oauth.post('/token', async (c) => {
   const redirectUri = typeof form.redirect_uri === 'string' ? form.redirect_uri : '';
   const codeVerifier = typeof form.code_verifier === 'string' ? form.code_verifier : '';
 
-  if (!code || !redirectUri) return oauthError(c, 400, 'invalid_request', 'Faltan code o redirect_uri');
+  if (!code || !redirectUri) return oauthError(c, 400, 'invalid_request', 'code or redirect_uri is missing');
   if (!PKCE_PATTERN.test(codeVerifier)) {
-    return oauthError(c, 400, 'invalid_request', 'code_verifier inválido');
+    return oauthError(c, 400, 'invalid_request', 'Invalid code_verifier');
   }
 
   const stored = await consumeCode(c.env.DB, await sha256Base64Url(code));

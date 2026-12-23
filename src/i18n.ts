@@ -1,12 +1,18 @@
 /**
  * Textos de la interfaz en español e inglés.
  *
- * El idioma se decide por `Accept-Language` en el servidor y por
- * `<html lang>` en el navegador. No hay selector manual: sigue al navegador.
+ * El idioma se decide en el servidor: primero la cookie `iccount_lang` (la que
+ * fija el selector de idioma de la cabecera) y, si no existe, `Accept-Language`.
+ * En el navegador se lee de `<html lang>`.
  */
 
 export const LOCALES = ['es', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
+
+export const LANG_COOKIE = 'iccount_lang';
+export const LANG_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+export const LOCALE_NAMES: Record<Locale, string> = { es: 'Español', en: 'English' };
 
 const es = {
   'meta.description': 'Tu cuenta para todo Inled',
@@ -75,15 +81,17 @@ const es = {
   'account.deleteConfirmCheck': 'Marca la casilla para confirmar.',
 
   'consent.title': 'Autorizar acceso',
-  'consent.wants': 'quiere acceder a tu cuenta de Iccount',
-  'consent.allowTitle': 'Permitirá',
+  'consent.wants': 'con tu cuenta de Iccount',
+  'consent.signInTo': 'Iniciar sesión en',
+  'consent.officialApp': 'Aplicación de Inled',
+  'consent.destination': 'Te llevará a',
+  'consent.allowTitle': 'Compartirá con la aplicación',
   'consent.allow': 'Permitir acceso',
   'consent.deny': 'Cancelar',
-  'consent.redirect': 'Serás redirigido a',
   'consent.signedInAs': 'Conectado como',
-  'scope.openid': 'Confirmar tu identidad',
-  'scope.profile': 'Ver tu nombre y tu foto',
-  'scope.email': 'Ver tu email',
+  'scope.openid': 'Tu identificador de cuenta',
+  'scope.profile': 'Tu nombre y tu foto (si los has compartido)',
+  'scope.email': 'Tu email (si lo has compartido)',
 
   'dev.title': 'Developer options',
   'dev.subtitle': 'Registra tu aplicación y usa la documentación para integrar Iccount.',
@@ -124,6 +132,42 @@ const es = {
   'notfound.back': 'Volver al inicio',
 
   'app.themeSkip': 'Ir al contenido',
+
+  'lang.label': 'Idioma',
+
+  'auth.title': 'Iniciar sesión o crear cuenta',
+  'auth.subtitle': 'Escribe tu email para continuar.',
+  'auth.continue': 'Continuar',
+  'auth.checking': 'Comprobando…',
+  'auth.change': 'Cambiar',
+  'auth.passwordTitle': 'Escribe tu contraseña',
+  'auth.createTitle': 'Crea tu cuenta',
+  'auth.createHint': 'No hay ninguna cuenta con este email. Completa estos datos para crearla.',
+  'auth.captchaWait': 'Completa la verificación antes de continuar.',
+  'auth.captchaFailed': 'No se pudo comprobar que eres una persona. Inténtalo de nuevo.',
+  'auth.captchaExpired': 'La verificación ha caducado. Vuelve a empezar.',
+  'auth.unavailable': 'El servicio no está disponible ahora mismo. Inténtalo más tarde.',
+  'home.continue': 'Iniciar sesión o crear cuenta',
+
+  'consent.thirdPartyTitle': 'Aplicación de terceros',
+  'consent.thirdPartyBody':
+    'Esta aplicación la ha registrado un desarrollador independiente y Inled no la ha revisado. Continúa solo si confías en ella.',
+  'rate.limited': 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.',
+
+  'legal.privacy': 'Privacidad',
+  'legal.notice': 'Aviso legal',
+  'legal.cookies': 'Cookies',
+  'register.privacyNote': 'Al crear la cuenta aceptas el',
+  'register.privacyLink': 'tratamiento descrito en la política de privacidad',
+
+  'oauth.errorTitle': 'Solicitud no válida',
+  'oauth.clientMissing': 'El cliente OAuth no existe.',
+  'oauth.clientGone': 'El cliente OAuth ya no existe.',
+  'oauth.redirectNotRegistered': 'La redirect_uri no está registrada para este cliente.',
+  'oauth.consentExpired': 'La solicitud de consentimiento ha caducado. Reinicia el acceso.',
+  'consent.expired': 'Esta solicitud de autorización ha caducado.',
+  'consent.appGone': 'Esta aplicación ya no existe.',
+  'consent.redirectInvalid': 'La URI de redirección ya no es válida para esta aplicación.',
 } as const;
 
 const en: Record<keyof typeof es, string> = {
@@ -193,15 +237,17 @@ const en: Record<keyof typeof es, string> = {
   'account.deleteConfirmCheck': 'Tick the box to confirm.',
 
   'consent.title': 'Authorize access',
-  'consent.wants': 'wants to access your Iccount account',
-  'consent.allowTitle': 'This will allow it to',
+  'consent.wants': 'with your Iccount account',
+  'consent.signInTo': 'Sign in to',
+  'consent.officialApp': 'Inled application',
+  'consent.destination': 'You will be taken to',
+  'consent.allowTitle': 'It will share with the application',
   'consent.allow': 'Allow access',
   'consent.deny': 'Cancel',
-  'consent.redirect': "You'll be sent back to",
   'consent.signedInAs': 'Signed in as',
-  'scope.openid': 'Confirm your identity',
-  'scope.profile': 'See your name and picture',
-  'scope.email': 'See your email address',
+  'scope.openid': 'Your account identifier',
+  'scope.profile': 'Your name and picture (if you shared them)',
+  'scope.email': 'Your email address (if you shared it)',
 
   'dev.title': 'Developer options',
   'dev.subtitle': 'Register your app and use the docs to integrate Iccount.',
@@ -241,6 +287,42 @@ const en: Record<keyof typeof es, string> = {
   'notfound.back': 'Back to start',
 
   'app.themeSkip': 'Skip to content',
+
+  'lang.label': 'Language',
+
+  'auth.title': 'Sign in or create account',
+  'auth.subtitle': 'Enter your email to continue.',
+  'auth.continue': 'Continue',
+  'auth.checking': 'Checking…',
+  'auth.change': 'Change',
+  'auth.passwordTitle': 'Enter your password',
+  'auth.createTitle': 'Create your account',
+  'auth.createHint': 'There is no account with this email. Fill in these details to create one.',
+  'auth.captchaWait': 'Complete the verification before continuing.',
+  'auth.captchaFailed': "We couldn't verify you're a person. Please try again.",
+  'auth.captchaExpired': 'The verification expired. Start again.',
+  'auth.unavailable': 'The service is unavailable right now. Please try again later.',
+  'home.continue': 'Sign in or create account',
+
+  'consent.thirdPartyTitle': 'Third-party application',
+  'consent.thirdPartyBody':
+    'This application was registered by an independent developer and has not been reviewed by Inled. Continue only if you trust it.',
+  'rate.limited': 'Too many attempts. Wait a minute and try again.',
+
+  'legal.privacy': 'Privacy',
+  'legal.notice': 'Legal notice',
+  'legal.cookies': 'Cookies',
+  'register.privacyNote': 'By creating an account you accept the',
+  'register.privacyLink': 'processing described in the privacy policy',
+
+  'oauth.errorTitle': 'Invalid request',
+  'oauth.clientMissing': 'The OAuth client does not exist.',
+  'oauth.clientGone': 'The OAuth client no longer exists.',
+  'oauth.redirectNotRegistered': 'The redirect_uri is not registered for this client.',
+  'oauth.consentExpired': 'The consent request has expired. Start the sign-in again.',
+  'consent.expired': 'This authorization request has expired.',
+  'consent.appGone': 'This application no longer exists.',
+  'consent.redirectInvalid': 'The redirect URI is no longer valid for this application.',
 };
 
 export type MessageKey = keyof typeof es;
@@ -251,8 +333,20 @@ export function isLocale(value: unknown): value is Locale {
   return value === 'es' || value === 'en';
 }
 
-/** Elige el idioma a partir de `Accept-Language`. Inglés por defecto. */
+function readCookie(header: string, name: string): string | null {
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator === -1) continue;
+    if (part.slice(0, separator).trim() === name) return part.slice(separator + 1).trim();
+  }
+  return null;
+}
+
+/** Elige el idioma: cookie del selector primero, `Accept-Language` después. Inglés por defecto. */
 export function localeFromRequest(request: Request): Locale {
+  const chosen = readCookie(request.headers.get('cookie') ?? '', LANG_COOKIE);
+  if (isLocale(chosen)) return chosen;
+
   const header = request.headers.get('accept-language') ?? '';
   const candidates = header
     .split(',')

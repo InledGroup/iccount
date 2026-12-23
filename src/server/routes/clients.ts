@@ -125,7 +125,7 @@ clients.post('/clients', async (c) => {
         scopes: [...new Set(requestedScopes)],
         createdAt: nowSeconds(),
       },
-      warning: 'El client_secret no se volverá a mostrar.',
+      warning: 'The client_secret will not be shown again.',
     },
     201,
     NO_STORE,

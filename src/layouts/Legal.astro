@@ -1,0 +1,41 @@
+---
+import Base from './Base.astro';
+import { localeFromRequest } from '../i18n';
+import { legalDoc, type LegalKind } from '../lib/legal';
+
+interface Props {
+  kind: LegalKind;
+}
+
+const locale = localeFromRequest(Astro.request);
+const doc = legalDoc(locale, Astro.props.kind);
+---
+
+<Base title={doc.title}>
+  <article class="legal" style="max-width: 760px; margin: 0 auto;">
+    <h1>{doc.title}</h1>
+    <p class="small">{doc.updated}</p>
+
+    {
+      doc.blocks.map((block) => (
+        <>
+          {block.h && <h2>{block.h}</h2>}
+          {block.p?.map((text) => <p>{text}</p>)}
+          {block.table && (
+            <table>
+              <thead>
+                <tr>{block.table.head.map((cell) => <th>{cell}</th>)}</tr>
+              </thead>
+              <tbody>
+                {block.table.rows.map((row) => (
+                  <tr>{row.map((cell) => <td>{cell}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {block.ul && <ul>{block.ul.map((item) => <li>{item}</li>)}</ul>}
+        </>
+      ))
+    }
+  </article>
+</Base>

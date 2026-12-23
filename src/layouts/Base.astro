@@ -1,7 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import { readSession } from '../server/session';
-import { localeFromRequest, t } from '../i18n';
+import { LOCALES, LOCALE_NAMES, localeFromRequest, t } from '../i18n';
 import '../styles/global.css';
 
 interface Props {
@@ -13,6 +13,8 @@ const locale = localeFromRequest(Astro.request);
 const { title } = Astro.props;
 const description = Astro.props.description ?? t(locale, 'meta.description');
 const session = await readSession(env as unknown as Env, Astro.request);
+const here = `${Astro.url.pathname}${Astro.url.search}`;
+const langHref = (code: string) => `/lang/${code}?next=${encodeURIComponent(here)}`;
 ---
 
 <!doctype html>
@@ -46,6 +48,22 @@ const session = await readSession(env as unknown as Env, Astro.request);
               <a href="/login">{t(locale, 'nav.login')}</a>
             )
           }
+          <span class="lang-switch" role="group" aria-label={t(locale, 'lang.label')}>
+            {
+              LOCALES.map((code) => (
+                <a
+                  href={langHref(code)}
+                  lang={code}
+                  hreflang={code}
+                  title={LOCALE_NAMES[code]}
+                  aria-current={code === locale ? 'true' : undefined}
+                  rel="nofollow"
+                >
+                  {code.toUpperCase()}
+                </a>
+              ))
+            }
+          </span>
         </nav>
       </div>
     </header>
@@ -60,7 +78,11 @@ const session = await readSession(env as unknown as Env, Astro.request);
           <img class="inled-mark" src="/inled-logo-full.png" alt="Inled" width="70" height="25" />
           <span>{t(locale, 'footer.by')}</span>
         </p>
-        <p style="margin: 0;">{t(locale, 'footer.tagline')}</p>
+        <p style="margin: 0; display: flex; gap: 1rem; flex-wrap: wrap;">
+          <a href="/privacy">{t(locale, 'legal.privacy')}</a>
+          <a href="/legal">{t(locale, 'legal.notice')}</a>
+          <a href="/cookies">{t(locale, 'legal.cookies')}</a>
+        </p>
       </div>
     </footer>
   </body>

@@ -64,7 +64,7 @@ const pepperCache = new Map<string, CryptoKey>();
  * parámetros KDF sin reutilizar material de clave entre contextos.
  */
 async function pepperSubkey(rootKey: string, info: string): Promise<CryptoKey> {
-  const cacheKey = `${info}:${rootKey.length}`;
+  const cacheKey = `${info}:${rootKey}`;
   const cached = pepperCache.get(cacheKey);
   if (cached) return cached;
 
@@ -101,24 +101,6 @@ export async function blindIndexFor(env: Env, email: string): Promise<string> {
 export async function authHashFor(env: Env, authKey: string): Promise<string> {
   const key = await pepperSubkey(env.PEPPER_KEY, 'iccount/auth-hash/v1');
   return hmac(key, authKey);
-}
-
-/**
- * Parámetros KDF falsos pero deterministas para emails no registrados.
- * Evita que /api/auth/salt sirva como oráculo de existencia de cuentas.
- */
-export async function decoyKdfParams(env: Env, blindIndex: string): Promise<KdfParams> {
-  const key = await pepperSubkey(env.PEPPER_KEY, 'iccount/kdf-decoy/v1');
-  const material = base64UrlDecode(await hmac(key, blindIndex));
-  return {
-    kdfSalt: base64UrlEncode(material.slice(0, 16)),
-    kdfIterations: 600_000,
-  };
-}
-
-export interface KdfParams {
-  kdfSalt: string;
-  kdfIterations: number;
 }
 
 // ---------------------------------------------------------------------------

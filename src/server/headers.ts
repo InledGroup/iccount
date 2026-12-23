@@ -16,8 +16,10 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'self' https:",
   "img-src 'self' data: https:",
   "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' https://static.cloudflareinsights.com",
-  "connect-src 'self' https://cloudflareinsights.com",
+  // Cloudflare Turnstile (captcha) carga su script y un iframe desde challenges.cloudflare.com.
+  "script-src 'self' https://static.cloudflareinsights.com https://challenges.cloudflare.com",
+  "frame-src https://challenges.cloudflare.com",
+  "connect-src 'self' https://cloudflareinsights.com https://challenges.cloudflare.com",
 ].join('; ');
 
 export function securityHeaders(url: URL): Record<string, string> {

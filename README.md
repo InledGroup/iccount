@@ -105,9 +105,9 @@ Los clientes de `seeds.sql` solo existen en local.
 | POST | `/oauth/authorize/decision` | Consentimiento (formulario) |
 | POST | `/oauth/token` | Canje del código (`authorization_code`) |
 | GET | `/oauth/userinfo` | Claims del usuario (Bearer) |
-| POST | `/api/auth/salt` | Parámetros KDF del email (con señuelo determinista) |
-| POST | `/api/auth/register` | Alta zero-knowledge |
-| POST | `/api/auth/login` | Verificación de `authKey` + cookie de sesión |
+| POST | `/api/auth/identify` | Captcha (Turnstile) + ¿existe el email? Devuelve parámetros KDF y un pase de captcha de 10 min |
+| POST | `/api/auth/register` | Alta zero-knowledge (exige el pase de captcha) |
+| POST | `/api/auth/login` | Verificación de `authKey` + cookie de sesión (exige el pase de captcha) |
 | POST | `/api/auth/logout` | Borra la cookie |
 | GET | `/api/auth/session` | `sub` de la sesión actual |
 | GET | `/api/auth/me` | Material cifrado del propio usuario |
@@ -139,8 +139,8 @@ La documentación para integradores (y para pasarle a una IA) está en
 
 ### Idioma y sesión
 
-- La interfaz está en español e inglés según `Accept-Language` (inglés por defecto).
-- Con sesión iniciada, `/`, `/login` y `/register` redirigen a `/account`.
+- La interfaz está en español e inglés. El selector `ES | EN` de la cabecera guarda la elección en la cookie `iccount_lang` (`GET /lang/:code`); sin cookie se usa `Accept-Language` (inglés por defecto).
+- Con sesión iniciada, `/` y `/login` redirigen a `/account`; `/register` redirige a `/login`.
 - Tras registrarse, `/account?welcome=1` muestra la bienvenida y la clave de recuperación (una sola
   vez, vía `sessionStorage`), con botón de descarga.
 
@@ -163,8 +163,9 @@ La documentación para integradores (y para pasarle a una IA) está en
 - `email_blind_index = HMAC-SHA256(email normalizado, subclave HKDF de PEPPER_KEY)`.
   Búsqueda O(1) sin guardar el email.
 - `auth_hash = HMAC-SHA256(authKey, otra subclave de PEPPER_KEY)`. Comparación en tiempo constante.
-- `/api/auth/salt` devuelve parámetros **falsos pero deterministas** para emails inexistentes, para
-  no convertirse en un oráculo de cuentas.
+- El acceso es «email primero»: `/api/auth/identify` revela si un email tiene cuenta (el alta ya lo
+  hacía con el 409). Lo frenan el captcha de Turnstile y el rate limit; login y registro exigen un
+  pase JWT (`aud=iccount:captcha`, 10 min) ligado al email.
 - Si el usuario acepta `email_recoverable`, se guarda además `recoverable_profile` cifrado con
   AES-256-GCM y `SERVER_ENC_KEY`: es lo único que permite devolver claims `email`/`name`/`picture`
   en OIDC y mostrar el perfil en la pantalla de consentimiento.
@@ -188,6 +189,9 @@ npm run db:init:remote
 npx wrangler secret put PEPPER_KEY      # 32 bytes base64url
 npx wrangler secret put SERVER_ENC_KEY  # 32 bytes base64url
 npx wrangler secret put SIGNING_JWK     # JWK privada ES256 (JSON, una línea)
+npx wrangler secret put TURNSTILE_SECRET # secreto del widget de Cloudflare Turnstile
+# Además, TURNSTILE_SITE_KEY (clave de sitio, pública) en `vars` de wrangler.jsonc.
+# Sin ambas, /api/auth/identify responde 503 (no hay acceso sin captcha).
 
 npm run deploy
 ```
@@ -233,7 +237,7 @@ src/server/
   db.ts                  Consultas D1 tipadas
   routes/                auth, oauth, clients, discovery
 src/lib/crypto-client.js Criptografía del navegador (PBKDF2, HKDF, AES-GCM)
-src/i18n.ts              Textos es/en y selección por Accept-Language
+src/i18n.ts              Textos es/en; idioma por cookie `iccount_lang` o Accept-Language
 src/pages/               Landing, registro, login, cuenta, consentimiento, developer options
 src/scripts/             Lógica de cliente de cada página
 public/iccount.js        Botón embebible "Continuar con Iccount" (PKCE incluido)

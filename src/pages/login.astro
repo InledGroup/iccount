@@ -4,56 +4,83 @@ import { env } from 'cloudflare:workers';
 import { readSession } from '../server/session';
 import { localeFromRequest, t } from '../i18n';
 
+const bindings = env as unknown as Env;
 const locale = localeFromRequest(Astro.request);
-const session = await readSession(env as unknown as Env, Astro.request);
+const session = await readSession(bindings, Astro.request);
 
 if (session) {
   return Astro.redirect('/account');
 }
-const next = Astro.url.searchParams.get('next') ?? '/';
-const registerHref = next && next !== '/'
-  ? `/register?next=${encodeURIComponent(next)}`
-  : '/register';
+const next = Astro.url.searchParams.get('next') ?? '';
+const siteKey = bindings.TURNSTILE_SITE_KEY ?? '';
 ---
 
-<Base title={t(locale, 'login.title')}>
+<Base title={t(locale, 'auth.title')}>
   <div class="narrow">
     <div class="auth-head">
-      <h1 class="auth-title">{t(locale, 'login.title')}</h1>
+      <h1 class="auth-title" id="auth-title">{t(locale, 'auth.title')}</h1>
+      <p class="muted" id="auth-subtitle" style="margin-top: 0.4rem;">{t(locale, 'auth.subtitle')}</p>
     </div>
 
     <div class="card">
-      <form id="login-form" novalidate>
-        <div class="field">
+      <form id="auth-form" novalidate data-sitekey={siteKey} data-next={next}>
+        <div class="field" id="email-field">
           <label for="email">{t(locale, 'login.email')}</label>
           <input id="email" name="email" type="email" autocomplete="username" required maxlength="254" />
         </div>
 
-        <div class="field">
-          <label for="password">{t(locale, 'login.password')}</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
+        <div id="identity" hidden style="display: none; justify-content: space-between; gap: 1rem; margin-bottom: 1rem;">
+          <strong id="identity-email" style="word-break: break-all;"></strong>
+          <button type="button" class="plain" id="change-email" style="padding: 0;">{t(locale, 'auth.change')}</button>
         </div>
 
-        <input type="hidden" name="next" value={next} />
+        <div id="step-login" hidden>
+          <div class="field">
+            <label for="password">{t(locale, 'login.password')}</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div id="step-register" hidden>
+          <p class="muted" style="margin-bottom: 1rem;">{t(locale, 'auth.createHint')}</p>
+
+          <div class="field">
+            <label for="name">{t(locale, 'register.name')}</label>
+            <input id="name" name="name" type="text" autocomplete="name" maxlength="120" placeholder="Ada Lovelace" />
+          </div>
+
+          <div class="field">
+            <label for="new-password">{t(locale, 'register.password')}</label>
+            <input id="new-password" name="new-password" type="password" autocomplete="new-password" minlength="10" />
+            <p class="field-hint">{t(locale, 'register.passwordHint')}</p>
+          </div>
+
+          <div class="field">
+            <label for="password-confirm">{t(locale, 'register.confirm')}</label>
+            <input id="password-confirm" name="password-confirm" type="password" autocomplete="new-password" minlength="10" />
+          </div>
+
+          <label class="checkbox">
+            <input type="checkbox" name="recoverable" id="recoverable" />
+            <span>{t(locale, 'register.share')}</span>
+          </label>
+
+          <p class="small" style="margin-bottom: 1rem;">
+            {t(locale, 'register.privacyNote')} <a href="/privacy">{t(locale, 'register.privacyLink')}</a>.
+          </p>
+        </div>
+
+        <div id="captcha" class="captcha"></div>
 
         <p class="alert error" id="form-error" role="alert" hidden></p>
-        <p class="muted" id="status" style="text-align: center;" hidden>{t(locale, 'login.status')}</p>
+        <p class="muted" id="status" style="text-align: center;" hidden></p>
 
-        <button type="submit" id="submit" style="width: 100%;">{t(locale, 'login.submit')}</button>
-        <p class="auth-switch">
-          {t(locale, 'login.noAccount')} <a href={registerHref}>{t(locale, 'login.create')}</a>
-        </p>
+        <button type="submit" id="submit" style="width: 100%;">{t(locale, 'auth.continue')}</button>
       </form>
     </div>
   </div>
 </Base>
 
 <script>
-  import '../scripts/login';
+  import '../scripts/auth';
 </script>
